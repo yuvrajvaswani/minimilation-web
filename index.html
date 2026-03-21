@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Militia - Web Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #222;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        canvas {
+            display: block;
+            border: 3px solid #444;
+            background: linear-gradient(180deg, #87CEEB 0%, #E0F6FF 100%);
+            width: 100%;
+            max-width: 1200px;
+            height: auto;
+            aspect-ratio: 1200 / 800;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            font-family: 'Courier New', monospace;
+        }
+
+        .player-stats {
+            position: absolute;
+            color: white;
+            font-size: 14px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 5px;
+        }
+
+        .player1-stats { top: 10px; left: 10px; }
+        .player2-stats { top: 10px; right: 10px; }
+        .player3-stats { bottom: 10px; left: 10px; }
+        .player4-stats { bottom: 10px; right: 10px; }
+
+        .stat-line {
+            margin: 5px 0;
+        }
+
+        .hp-bar {
+            width: 150px;
+            height: 10px;
+            background: #333;
+            border: 1px solid #fff;
+            border-radius: 2px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .hp-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff0000, #ff6600, #ffff00);
+            width: 100%;
+            transition: width 0.1s;
+        }
+
+        .ammo-bar {
+            width: 150px;
+            height: 8px;
+            background: #333;
+            border: 1px solid #fff;
+            border-radius: 2px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .ammo-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ffff00, #00ff00);
+            width: 100%;
+        }
+
+        .reloading {
+            color: #ff6600;
+            animation: blink 0.3s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+
+        .screen-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            text-align: center;
+            font-size: 24px;
+        }
+
+        #matchInfo {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            text-align: center;
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .controls {
+            margin-top: 20px;
+            color: #aaa;
+            font-size: 12px;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .controls strong {
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1200" height="800"></canvas>
+        <div id="ui">
+            <div class="player1-stats">
+                <div class="stat-line"><strong>P1</strong> | Health: <span id="p1-health">100</span></div>
+                <div class="hp-bar"><div class="hp-fill" id="p1-hp"></div></div>
+                <div class="stat-line"><span id="p1-weapon">AR</span> | Ammo: <span id="p1-ammo">30</span></div>
+                <div class="ammo-bar"><div class="ammo-fill" id="p1-ammo-bar"></div></div>
+                <div class="stat-line">Kills: <span id="p1-kills">0</span></div>
+                <div class="stat-line">Streak: <span id="p1-streak">0</span></div>
+            </div>
+
+            <div class="player2-stats">
+                <div class="stat-line"><strong>P2</strong> | Health: <span id="p2-health">100</span></div>
+                <div class="hp-bar"><div class="hp-fill" id="p2-hp"></div></div>
+                <div class="stat-line"><span id="p2-weapon">AR</span> | Ammo: <span id="p2-ammo">30</span></div>
+                <div class="ammo-bar"><div class="ammo-fill" id="p2-ammo-bar"></div></div>
+                <div class="stat-line">Kills: <span id="p2-kills">0</span></div>
+                <div class="stat-line">Streak: <span id="p2-streak">0</span></div>
+            </div>
+
+            <div class="player3-stats">
+                <div class="stat-line"><strong>P3</strong> | Health: <span id="p3-health">100</span></div>
+                <div class="hp-bar"><div class="hp-fill" id="p3-hp"></div></div>
+                <div class="stat-line"><span id="p3-weapon">AR</span> | Ammo: <span id="p3-ammo">30</span></div>
+                <div class="ammo-bar"><div class="ammo-fill" id="p3-ammo-bar"></div></div>
+                <div class="stat-line">Kills: <span id="p3-kills">0</span></div>
+                <div class="stat-line">Streak: <span id="p3-streak">0</span></div>
+            </div>
+
+            <div class="player4-stats">
+                <div class="stat-line"><strong>P4</strong> | Health: <span id="p4-health">100</span></div>
+                <div class="hp-bar"><div class="hp-fill" id="p4-hp"></div></div>
+                <div class="stat-line"><span id="p4-weapon">AR</span> | Ammo: <span id="p4-ammo">30</span></div>
+                <div class="ammo-bar"><div class="ammo-fill" id="p4-ammo-bar"></div></div>
+                <div class="stat-line">Kills: <span id="p4-kills">0</span></div>
+                <div class="stat-line">Streak: <span id="p4-streak">0</span></div>
+            </div>
+
+            <div id="matchInfo"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <strong>Player 1:</strong> WASD + Mouse Click | <strong>Player 2:</strong> Arrow Keys + Shift<br>
+        <strong>Player 3:</strong> TFGH + Space | <strong>Player 4:</strong> IJKL + Enter<br>
+        <strong>1/2/3/4:</strong> Switch Weapons | <strong>R:</strong> Reload | <strong>Mouse:</strong> Aim
+    </div>
+
+    <script src="weapon.js"></script>
+    <script src="bullet.js"></script>
+    <script src="particle.js"></script>
+    <script src="map.js"></script>
+    <script src="player.js"></script>
+    <script src="enemy.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
