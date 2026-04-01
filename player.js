@@ -59,6 +59,17 @@ class Player {
 
         // Visuals
         this.screenShake = 0;
+        this.animationManager = new AnimationManager();
+        this.animationState = 'idle';
+        this.stepPhase = 0;
+        this.shootKick = 0;
+        this.respawnInvincibleTime = 1.5;
+        this.respawnInvincibleTimer = 0;
+
+        this.animationManager.addAnimation('idle', new Animation(createIdleFrames(), 0.2));
+        this.animationManager.addAnimation('walk', new Animation(createWalkFrames(), 0.08));
+        this.animationManager.addAnimation('run', new Animation(createRunFrames(), 0.05));
+        this.animationManager.play('idle');
     }
 
     getPlayerColor(playerNumber) {
@@ -96,6 +107,10 @@ class Player {
                 this.respawn();
             }
             return;
+        }
+
+        if (this.respawnInvincibleTimer > 0) {
+            this.respawnInvincibleTimer -= deltaTime;
         }
 
         // Horizontal movement
@@ -172,6 +187,23 @@ class Player {
         // Weapon update
         this.weapon.update(deltaTime / 1000);
 
+        // Animation update
+        const horizontalSpeed = Math.abs(this.vx);
+        if (this.isSliding) {
+            this.animationState = 'run';
+        } else if (horizontalSpeed > 3.5) {
+            this.animationState = 'run';
+        } else if (horizontalSpeed > 0.3) {
+            this.animationState = 'walk';
+        } else {
+            this.animationState = 'idle';
+        }
+
+        this.stepPhase += horizontalSpeed * 0.22;
+        this.animationManager.play(this.animationState);
+        this.animationManager.update(deltaTime);
+        this.shootKick = Math.max(0, this.shootKick - deltaTime * 7);
+
         // Screen shake
         this.screenShake = Math.max(0, this.screenShake - deltaTime / 1000);
     }
@@ -190,10 +222,12 @@ class Player {
 
             // Screen shake
             this.screenShake = 0.05;
+            this.shootKick = 1;
         }
     }
 
     takeDamage(damage) {
+        if (this.respawnInvincibleTimer > 0) return;
         this.health -= damage;
         if (this.health <= 0) {
             this.die();
@@ -218,6 +252,7 @@ class Player {
         this.y = 200;
         this.vx = 0;
         this.vy = 0;
+        this.respawnInvincibleTimer = this.respawnInvincibleTime;
     }
 
     addKill() {
@@ -227,63 +262,47 @@ class Player {
     }
 
     draw(ctx) {
-        if (this.isDead) {
-            ctx.globalAlpha = 0.3;
-        }
+        // Respawn invincibility blinking
+        const invincible = this.respawnInvincibleTimer > 0;
+        const respawnBlink = invincible ? (Math.sin(Date.now() * 0.02) > 0 ? 1 : 0.35) : 1;
+        ctx.globalAlpha = respawnBlink;
 
-        // Draw body
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.fill();
+        // Draw advanced animated body
+        drawPlayerBody(
+            ctx,
+            this.x,
+            this.y,
+            this.aimAngle,
+            { vx: this.vx, vy: this.vy },
+            this.animationManager,
+            this.isSliding,
+            this.color,
+            {
+                stepPhase: this.stepPhase,
+                shootKick: this.shootKick,
+                isJetpackActive: this.input.jetpack && this.jetpackFuel > 0
+            }
+        );
 
-        // Draw head
-        ctx.fillStyle = '#FFDBAC';
-        ctx.beginPath();
-        ctx.arc(this.x, this.y - 8, 6, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Draw gun
-        const gunLength = 18;
-        const gunX = this.x + Math.cos(this.aimAngle) * gunLength;
-        const gunY = this.y + Math.sin(this.aimAngle) * gunLength;
-
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(this.x, this.y);
-        ctx.lineTo(gunX, gunY);
-        ctx.stroke();
-
-        // Gun muzzle
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.arc(gunX, gunY, 3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 1;
 
         // Health bar
         ctx.fillStyle = '#FF0000';
-        ctx.fillRect(this.x - this.radius, this.y - this.radius - 15, this.radius * 2, 4);
+        ctx.fillRect(this.x - this.radius, this.y - this.radius - 20, this.radius * 2, 4);
 
         const healthPercent = this.health / this.maxHealth;
         ctx.fillStyle = '#00FF00';
-        ctx.fillRect(this.x - this.radius, this.y - this.radius - 15, this.radius * 2 * healthPercent, 4);
+        ctx.fillRect(this.x - this.radius, this.y - this.radius - 20, this.radius * 2 * healthPercent, 4);
 
-        // Slide indicator
-        if (this.isSliding) {
-            ctx.strokeStyle = '#FFA500';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, this.radius + 3, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-
-        // Name
-        ctx.fillStyle = '#FFF';
+        // Player name
+        ctx.fillStyle = this.color;
         ctx.font = 'bold 10px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText(`P${this.playerNumber}`, this.x, this.y + this.radius + 12);
+        ctx.fillText(`P${this.playerNumber}`, this.x, this.y + this.radius + 14);
 
-        ctx.globalAlpha = 1;
+        // Weapon display
+        ctx.fillStyle = '#FFF';
+        ctx.font = '9px Arial';
+        ctx.fillText(this.weapon.stats.name, this.x, this.y + this.radius + 24);
     }
 }

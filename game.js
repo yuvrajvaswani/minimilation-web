@@ -8,21 +8,25 @@ const game = {
     ctx: ctx,
     width: 1200,
     height: 800,
+    state: 'character_select',
     players: [],
     enemies: [],
     bulletManager: new BulletManager(),
     particleManager: new ParticleManager(),
     map: new GameMap(1200, 800),
-    running: true,
-    paused: false,
-    matchTime: 0,
-    matchDuration: 300, // 5 minutes
     keysPressed: {},
     mouseX: 0,
     mouseY: 0,
     screenShakeX: 0,
     screenShakeY: 0,
-    screenShakeAmount: 0
+    screenShakeAmount: 0,
+    matchTime: 0,
+    matchDuration: 300,
+    characterSelector: null,
+    gameOverScreen: null,
+    performanceMonitor: new PerformanceMonitor(),
+    showFPS: true,
+    selectedPlayerNumbers: []
 };
 
 // Input configs for 4 players
@@ -63,22 +67,52 @@ const inputConfigs = [
 
 // Initialize game
 function initGame() {
-    // Create players
-    game.players = [
-        new Player(150, 200, 1, inputConfigs[0]),
-        new Player(350, 200, 2, inputConfigs[1]),
-        new Player(550, 200, 3, inputConfigs[2]),
-        new Player(750, 200, 4, inputConfigs[3])
-    ];
+    game.characterSelector = new CharacterSelector((selectedNumbers) => {
+        game.selectedPlayerNumbers = selectedNumbers;
+        startGame();
+    });
+}
 
-    // Create enemy bots
-    game.enemies = [
-        new Enemy(900, 200),
-        new Enemy(950, 250)
-    ];
+function startGame() {
+    game.state = 'playing';
+    game.players = [];
+    game.enemies = [];
+    game.bulletManager.clear();
+    game.particleManager.clear();
+    game.map = new GameMap(1200, 800);
+    game.matchTime = 0;
+    
+    const spawnPositions = [150, 350, 550, 750];
+    game.selectedPlayerNumbers.forEach((playerNum) => {
+        const player = new Player(
+            spawnPositions[playerNum - 1],
+            200,
+            playerNum,
+            inputConfigs[playerNum - 1]
+        );
+        game.players.push(player);
+    });
+    
+    const botCount = Math.max(2, 4 - game.players.length);
+    for (let i = 0; i < botCount; i++) {
+        const spawnX = Math.random() > 0.5 ? 100 : 1100;
+        const enemy = new Enemy(spawnX, 200);
+        enemy.difficulty = 0.7 + Math.random() * 0.6;
+        game.enemies.push(enemy);
+    }
+}
 
-    game.enemies.forEach(enemy => {
-        enemy.difficulty = 0.7 + Math.random() * 0.6; // 0.7 to 1.3
+function endGame() {
+    game.state = 'game_over';
+    let winners = [game.players[0]];
+    game.players.forEach(player => {
+        if (player.kills > winners[0].kills) {
+            winners = [player];
+        }
+    });
+    game.gameOverScreen = new GameOverScreen(winners, game.players, () => {
+        game.state = 'character_select';
+        initGame();
     });
 }
 
@@ -88,7 +122,11 @@ window.addEventListener('keydown', (e) => {
 
     // Pause
     if (e.key === 'Escape') {
-        game.paused = !game.paused;
+        if (game.state === 'playing') {
+            game.state = 'paused';
+        } else if (game.state === 'paused') {
+            game.state = 'playing';
+        }
     }
 });
 
@@ -100,22 +138,42 @@ window.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
     game.mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
     game.mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    if (game.state === 'character_select') {
+        game.characterSelector.update(game.mouseX, game.mouseY);
+    } else if (game.state === 'game_over') {
+        game.gameOverScreen.update(game.mouseX, game.mouseY);
+    }
 });
 
 window.addEventListener('click', (e) => {
-    // All players shoot
-    game.players.forEach(player => {
-        if (!player.isDead) {
-            player.shoot(game.mouseX, game.mouseY, game.bulletManager, game.particleManager);
-        }
-    });
+    const rect = canvas.getBoundingClientRect();
+    const clickX = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const clickY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    
+    if (game.state === 'character_select') {
+        game.characterSelector.handleClick(clickX, clickY);
+    } else if (game.state === 'game_over') {
+        game.gameOverScreen.handleClick(clickX, clickY);
+    } else if (game.state === 'playing') {
+        game.players.forEach(player => {
+            if (!player.isDead) {
+                player.shoot(game.mouseX, game.mouseY, game.bulletManager, game.particleManager);
+            }
+        });
+    }
 });
 
 // Update game
 function update(deltaTime) {
-    if (game.paused) return;
+    game.performanceMonitor.update();
+    if (game.state !== 'playing') return;
 
     game.matchTime += deltaTime / 1000;
+
+    if (game.matchTime >= game.matchDuration) {
+        endGame();
+        return;
+    }
 
     // Update map
     game.map.update();
@@ -160,7 +218,7 @@ function update(deltaTime) {
                         const dx = player.x - bullet.x;
                         const dy = player.y - bullet.y;
                         const dist = Math.sqrt(dx * dx + dy * dy);
-                        if (dist < 50) {
+                        if (dist < 100) {
                             player.addKill();
                         }
                     });
@@ -179,7 +237,7 @@ function update(deltaTime) {
     });
 
     // Spawn new enemies if needed
-    while (game.enemies.length < 2) {
+    while (game.enemies.length < Math.max(2, 4 - game.players.length)) {
         const spawnX = Math.random() > 0.5 ? 100 : game.width - 100;
         const spawnY = 200;
         const newEnemy = new Enemy(spawnX, spawnY);
@@ -193,7 +251,27 @@ function update(deltaTime) {
 
 // Render game
 function render() {
-    // Clear canvas
+    if (game.state === 'character_select') {
+        renderCharacterSelect();
+    } else if (game.state === 'game_over') {
+        renderGameOver();
+    } else {
+        renderGame();
+    }
+}
+
+function renderCharacterSelect() {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    game.characterSelector.draw(ctx);
+}
+
+function renderGameOver() {
+    renderGame();
+    game.gameOverScreen.draw(ctx);
+}
+
+function renderGame() {
     ctx.fillStyle = 'rgba(135, 206, 235, 1)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -223,19 +301,23 @@ function render() {
     game.players.forEach(player => player.draw(ctx));
 
     ctx.restore();
-
-    // Draw UI
-    if (game.paused) {
+    drawGameUI();
+    
+    if (game.state === 'paused') {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-
         ctx.fillStyle = '#FFF';
         ctx.font = 'bold 48px Arial';
         ctx.textAlign = 'center';
         ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
     }
+    
+    if (game.showFPS) {
+        game.performanceMonitor.draw(ctx, 10, 10);
+    }
+}
 
-    // Match info
+function drawGameUI() {
     const minutes = Math.floor(game.matchTime / 60);
     const seconds = Math.floor(game.matchTime % 60);
     ctx.fillStyle = '#FFF';
@@ -243,6 +325,7 @@ function render() {
     ctx.textAlign = 'center';
     ctx.fillText(`Time: ${minutes}:${seconds.toString().padStart(2, '0')}`, canvas.width / 2, 30);
 }
+
 
 // Update UI
 function updateUI() {

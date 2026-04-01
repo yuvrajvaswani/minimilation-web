@@ -89,25 +89,39 @@ class WeaponPickup {
 
     draw(ctx) {
         ctx.save();
-        ctx.translate(this.x, this.y + Math.sin(this.bobbing) * 5);
+        ctx.translate(this.x, this.y + Math.sin(this.bobbing) * 8);
+        ctx.rotate(this.bobbing);
+
+        // Glow effect
+        ctx.shadowColor = '#FFD700';
+        ctx.shadowBlur = 10;
 
         ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner circle
+        ctx.fillStyle = '#FFFF00';
         ctx.beginPath();
         ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#FFA500';
-        ctx.font = 'bold 8px Arial';
+        // Weapon type letter
+        ctx.fillStyle = '#FF6600';
+        ctx.font = 'bold 10px Arial';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(this.weaponType[0], 0, 0);
 
+        ctx.shadowBlur = 0;
         ctx.restore();
     }
 
     collidesWith(x, y, radius) {
+        const bobOffset = Math.sin(this.bobbing) * 8;
         const dx = this.x - x;
-        const dy = this.y - y;
+        const dy = this.y + bobOffset - y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         return dist < radius + this.radius;
     }
